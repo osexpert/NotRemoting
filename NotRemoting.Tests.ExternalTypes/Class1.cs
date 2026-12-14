@@ -20,3 +20,17 @@ public partial class DataClass
 	public int Value { get; set; }
 }
 
+
+
+[DataContract]
+[Serializable]
+#if NET6_0_OR_GREATER
+[MemoryPackable]
+#endif
+[ProtoContract]
+public partial class DataBytesClass
+{
+	[DataMember]
+	[ProtoMember(1)]
+	public byte[]? Value { get; set; }
+}

@@ -149,10 +149,11 @@ public class RemotingClient : IRemotingParty
 				}
 				throw new Exception("No result message");
 			}
-			catch (OperationCanceledException oce)
+			catch (RpcException oce) when (oce.StatusCode == StatusCode.Cancelled)
 			{
 				//error = tce;
-				throw new RpcException(new Status(StatusCode.Cancelled, oce.Message, oce));
+				//throw new RpcException(new Status(StatusCode.Cancelled, oce.Message, oce));
+				throw new OperationCanceledException(oce.Message, oce);
 			}
 			//catch (Exception ex)
 			//{

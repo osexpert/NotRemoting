@@ -348,7 +348,7 @@ public class EnumerableYield
 
 			}, fiveSec.Token);
 		}
-		catch (RpcException re) when (re.StatusCode == StatusCode.Cancelled)
+		catch (OperationCanceledException)// when (re.StatusCode == StatusCode.Cancelled)
 		{
 			wasC = true;
 		}
@@ -524,7 +524,7 @@ public class EnumerableYield
 			}
 		}
 
-		await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => proxy.TestCancel4(GetData(ct.Token)));
+		await Assert.ThrowsAsync<OperationCanceledException>(() => proxy.TestCancel4(GetData(ct.Token)));
 	}
 
 
@@ -555,8 +555,8 @@ public class EnumerableYield
 		//}
 		//else if (tt == TransportType.Kestrel)
 		{
-			var e = await Assert.ThrowsExactlyAsync<RpcException>(() => proxy.TestCancel5(ct.Token));
-			Assert.AreEqual(StatusCode.Cancelled, e.StatusCode);
+			var e = await Assert.ThrowsAsync<OperationCanceledException>(() => proxy.TestCancel5(ct.Token));
+			//Assert.AreEqual(StatusCode.Cancelled, e.StatusCode);
 		}
 		//else
 		//	throw new NotImplementedException();
@@ -587,8 +587,8 @@ public class EnumerableYield
 		//}
 		//else if (tt == TransportType.Kestrel)
 		{
-			var e = await Assert.ThrowsExactlyAsync<RpcException>(() => proxy.TestCancel6(ct.Token));
-			Assert.AreEqual(StatusCode.Cancelled, e.StatusCode);
+			var e = await Assert.ThrowsAsync<OperationCanceledException>(() => proxy.TestCancel6(ct.Token));
+			//Assert.AreEqual(StatusCode.Cancelled, e.StatusCode);
 		}
 		//else
 		//	throw new NotImplementedException();

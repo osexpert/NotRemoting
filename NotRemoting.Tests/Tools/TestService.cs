@@ -103,4 +103,9 @@ public class TestService : ITestService
 		await Task.Delay(1000);
 		yield return "b";
 	}
+
+	public DataBytesClass EchoBytes(DataBytesClass data)
+	{
+		return new DataBytesClass { Value = data.Value };
+	}
 }

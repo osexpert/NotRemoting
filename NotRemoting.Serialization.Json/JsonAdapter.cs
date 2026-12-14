@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using ExtremeJsonEncoders;
 using NotRemoting.Serialization.Json.ArgTypes;
+using InterleavedBinaryJson;
 #if !NETSTANDARD2_0
 using TupleAsJsonArray;
 #endif
@@ -12,6 +13,8 @@ namespace NotRemoting.Serialization.Json;
 public class JsonAdapter : ISerializerAdapter
 {
 	public string Name => "Json";
+
+	public bool InterleavedBinaryJson { get; set; }
 
 	public JsonSerializerOptions Options { get; }
 
@@ -43,57 +46,36 @@ public class JsonAdapter : ISerializerAdapter
 
 	public void Serialize(Stream stream, object?[] graph, Type[] types)
 	{
-		Dictionary<int, byte[]> byteArrays = new();
-		object?[] objects = new object[graph.Length];
-
-		for (int i = 0; i < graph.Length; i++)
+		void serialize<T>(Stream s, T o, JsonSerializerOptions opt)
 		{
-			var obj = graph[i];
-			if (obj is byte[] bs)
-			{
-				byteArrays.Add(i, bs);
-			}
+			if (this.InterleavedBinaryJson)
+				BinaryJsonSerializer.Serialize(s, o, opt);
 			else
-			{
-				objects[i] = obj;
-			}
-		}
-
-		var bw = new BinaryWriterEx(stream);
-		bw.WriteVarInt(byteArrays.Count);
-		foreach (var byteArray in byteArrays)
-		{
-			bw.WriteVarInt(byteArray.Key);
-			bw.WriteVarInt(byteArray.Value.Length);
-			bw.Write(byteArray.Value);
+				JsonSerializer.Serialize(s, o, opt);
 		}
 
 		if (types.Length > 1)
 		{
 			Type t = GetArgsType(types);
 			var ins = (IArgs)Activator.CreateInstance(t)!;
-			ins.Set(objects);
+			ins.Set(graph);
 			object o = ins;
-			JsonSerializer.Serialize(stream, o, Options);
+			serialize(stream, o, Options);
 		}
 		else
 		{
-			JsonSerializer.Serialize(stream, objects[0], Options);
+			serialize(stream, graph[0], Options);
 		}
 	}
 
 	public object?[] Deserialize(Stream stream, Type[] types)
 	{
-		Dictionary<int, byte[]> byteArrays = new();
-
-		var br = new BinaryReaderEx(stream);
-		var bCnt = br.ReadVarInt();
-		while (bCnt-- > 0)
+		object? deserialize(Stream s, Type t, JsonSerializerOptions opt)
 		{
-			var idx = br.ReadVarInt();
-			var byteLen = br.ReadVarInt();
-			var bytes = br.ReadBytes(byteLen);
-			byteArrays.Add(idx, bytes);
+			if (this.InterleavedBinaryJson)
+				return BinaryJsonSerializer.Deserialize(s, t, opt);
+			else
+				return JsonSerializer.Deserialize(s, t, opt);
 		}
 
 		object?[] res;
@@ -101,16 +83,13 @@ public class JsonAdapter : ISerializerAdapter
 		if (types.Length > 1)
 		{
 			Type t = GetArgsType(types);
-			var objects = (IArgs)JsonSerializer.Deserialize(stream, t, Options)!;
+			var objects = (IArgs)deserialize(stream, t, Options)!;
 			res = objects.Get();
 		}
 		else
 		{
-			res = [JsonSerializer.Deserialize(stream, types[0], Options)];
+			res = [deserialize(stream, types[0], Options)];
 		}
-
-		foreach (var kv in byteArrays)
-			res[kv.Key] = kv.Value;
 
 		return res;
 	}

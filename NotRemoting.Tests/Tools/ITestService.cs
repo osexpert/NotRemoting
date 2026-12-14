@@ -43,6 +43,8 @@ public interface ITestService : IBaseService
 
 	IAsyncEnumerable<string> GetIAsyncEnumerableYieldStrings();
 
+	DataBytesClass EchoBytes(DataBytesClass data);
+
 }
 
 public enum TestEnum4

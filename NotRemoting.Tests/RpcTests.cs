@@ -1,43 +1,38 @@
-using Grpc.Core;
 using MemoryPack;
 using MessagePack;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 using NotRemoting.Compression.Lz4;
 using NotRemoting.Tests.ExternalTypes;
 using NotRemoting.Tests.Tools;
 using ProtoBuf;
-using System;
-using System.Collections;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.Reflection;
-using System.Threading;
-using System.Threading.Tasks;
+using System.Security.Cryptography;
 
 namespace NotRemoting.Tests;
 
 public static class TestSerializerData
 {
 	/// <summary>
-	/// Returner alle kombinasjoner av TestServerType og Serializer for testing.
+	/// Returns all combinations of TransportType and Serializer for testing.
 	/// </summary>
 	public static IEnumerable<object[]> ServerSerializerData()
 	{
-		// ALLWAYS: Native testserver med alle serializere
+		// ALLWAYS: Native testserver with alle serializere
 		yield return new object[] { TransportType.Native, Serializer.BinaryFormatter };
 		yield return new object[] { TransportType.Native, Serializer.Json };
+		yield return new object[] { TransportType.Native, Serializer.JsonBin };
 		yield return new object[] { TransportType.Native, Serializer.MessagePack };
 		yield return new object[] { TransportType.Native, Serializer.Protobuf };
 
-		// NET6.0+: MemoryPack støtte med Native server
+		// NET6.0+: MemoryPack support with Native server
 #if NET6_0_OR_GREATER
 		yield return new object[] { TransportType.Native, Serializer.MemoryPack };
 #endif
 
-		// NET8.0+: Kestrel testserver med alle serializere
+		// NET8.0+: Kestrel testserver with all serializers
 #if NET8_0_OR_GREATER
 		yield return new object[] { TransportType.Kestrel, Serializer.BinaryFormatter };
 		yield return new object[] { TransportType.Kestrel, Serializer.Json };
+		yield return new object[] { TransportType.Kestrel, Serializer.JsonBin };
 		yield return new object[] { TransportType.Kestrel, Serializer.MessagePack };
 		yield return new object[] { TransportType.Kestrel, Serializer.Protobuf };
 #endif
@@ -106,6 +101,42 @@ public class RpcTests
 
 	}
 
+
+	[TestMethod]
+	[DynamicData("ServerSerializerData", typeof(TestSerializerData))]
+	public async Task TeestByteData1K(TransportType tt, Serializer ser)
+	{
+		var serverConfig = new ServerConfig(Serializers.GetSerializer(ser));
+		var clientConfig = new ClientConfig(Serializers.GetSerializer(ser));
+		var port = Ports.GetNext();
+		await using var server = CreateServer(tt, port, serverConfig);
+		await using var client = CreateClient(tt, port, clientConfig);
+		server.RegisterService<ITestService, TestService>();
+		server.Start();
+		var proxy = client.CreateProxy<ITestService>();
+
+		var bytes = GetRandomBytes(1000);
+		var result = proxy.EchoBytes(new DataBytesClass() { Value = bytes });
+
+		CollectionAssert.AreEqual(bytes, result.Value);
+	}
+
+
+	static byte[] GetRandomBytes(int count)
+	{
+#if NET8_0_OR_GREATER
+        return RandomNumberGenerator.GetBytes(count);
+#elif NET48
+		var bytes = new byte[count];
+		var gen = RandomNumberGenerator.Create();
+		gen.GetBytes(bytes, 0, count);
+		return bytes;
+#else
+		var bytes = new byte[count];
+		RandomNumberGenerator.Fill(bytes);
+		return bytes;
+#endif
+	}
 
 	[TestMethod]
 	[DynamicData("ServerSerializerData", typeof(TestSerializerData))]
@@ -193,7 +224,7 @@ public class RpcTests
 		var result = proxy.TestReferences1(l1, l2);
 		if (ser == Serializer.BinaryFormatter)
 			Assert.AreEqual(1, result);
-		else if (ser == Serializer.Json)
+		else if (ser == Serializer.Json || ser == Serializer.JsonBin)
 			Assert.AreEqual(1, result);
 
 #if NET6_0_OR_GREATER
@@ -837,6 +868,10 @@ public class RpcTests
 				if (i > 0 && i1 > 0 && i2 > 0)
 					break;
 			}
+			while (!(Volatile.Read(ref i) > 0 && Volatile.Read(ref i1) > 0 && Volatile.Read(ref i2) > 0))
+			{
+				Thread.Sleep(100);
+			}
 			Assert.IsGreaterThan(0, i);
 			Assert.IsGreaterThan(0, i1);
 			Assert.IsGreaterThan(0, i2);
@@ -895,7 +930,10 @@ public class RpcTests
 				}
 			});
 			t3.Start();
-			Thread.Sleep(1000);
+			while (!(Volatile.Read(ref i) > 0 && Volatile.Read(ref i1) > 0 && Volatile.Read(ref i2) > 0))
+			{
+				Thread.Sleep(100);
+			}
 			Assert.IsGreaterThan(0, i);
 			Assert.IsGreaterThan(0, i1);
 			Assert.IsGreaterThan(0, i2);
@@ -1450,7 +1488,6 @@ public class RpcTests
 			return;
 
 		string? argumentFromServer = null;
-		var testService = new TestService();
 
 		var serverConfig = new ServerConfig(Serializers.GetSerializer(ser));
 		var clientConfig = new ClientConfig(Serializers.GetSerializer(ser));
@@ -1460,14 +1497,14 @@ public class RpcTests
 
 		server.RegisterService<ITestService, TestService>();
 		server.Start();
-		async Task ClientAction()
+		void ClientAction()
 		{
 			var proxy = client.CreateProxy<ITestService>();
 			argumentFromServer = string.Join(",", proxy.GetIEnumerableYieldStrings().ToList());
 		}
-		var clientThread = new Thread(async () =>
+		var clientThread = new Thread(() =>
 		{
-			await ClientAction();
+			ClientAction();
 		});
 		clientThread.Start();
 		clientThread.Join();

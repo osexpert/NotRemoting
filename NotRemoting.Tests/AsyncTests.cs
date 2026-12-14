@@ -494,7 +494,8 @@ public enum Serializer
 #endif
 	Json = 3,
 	MessagePack = 4,
-	Protobuf = 5
+	Protobuf = 5,
+	JsonBin = 6,
 }
 
 public static class Serializers
@@ -506,11 +507,11 @@ public static class Serializers
 #if NET6_0_OR_GREATER
 			Serializer.BinaryFormatter => new BinaryFormatterAdapter(netCore: true),
 			Serializer.MemoryPack => new MemoryPackAdapter(),
-
 #else
 			Serializer.BinaryFormatter => new BinaryFormatterAdapter(netCore: false),
 #endif
 			Serializer.Json => new JsonAdapter(),
+			Serializer.JsonBin => new JsonAdapter() { InterleavedBinaryJson = true },
 			Serializer.MessagePack => new MessagePackAdapter(),
 			Serializer.Protobuf => new ProtobufAdapter(),
 			_ => throw new NotImplementedException(),
